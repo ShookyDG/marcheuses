@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Les Cités Marcheuses</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+ #fond { position: fixed; inset: 0; } #fond::after { content: ''; position: absolute; inset: 0; z-index: 4; background: linear-gradient(100deg, #f6ead2 0 45%, #1b2340 45% 45.6%, #f6ead2 45.6% 46.4%, transparent 46.4%); } @media (max-width: 900px) { #fond::after { background: #f6ead2d8; } } #fond .plaque { display: none; } 
+main { position: relative; min-height: 100vh; max-width: 560px; padding: 6vh 20px 24px; display: grid; gap: 16px; align-content: center; margin-left: clamp(0px, 6vw, 110px); }
+h1 { font-size: clamp(38px, 5.4vw, 76px); line-height: .82; }
+section { display: grid; gap: 10px; } form { display: flex; gap: 8px; } #code { text-transform: uppercase; letter-spacing: .25em; font-weight: 800; }
+</style>
+</head>
+<body>
+<div id="fond" aria-hidden="true"></div>
+<main>
+  <h1>Les Cités Marcheuses</h1>
+  <section class="panneau"><p>Fais grandir ta cité sur le dos d'une bête géante, carte après carte. De 3 à 7 joueurs, humains ou non.</p>
+    <button class="fort" id="creer">Jouer avec la TV et les téléphones</button><a href="/local" style="display:contents"><button>Jouer sur cet écran</button></a><a href="/tuto" style="display:contents"><button>Apprendre à jouer</button></a></section>
+  <section class="panneau"><b>Rejoindre une partie</b><form id="f"><input id="code" maxlength="4" placeholder="CODE" aria-label="Code de la partie" autocomplete="off" required pattern="[A-Za-z]{4}"><button>Rejoindre</button></form><p id="err" role="alert"></p></section>
+</main>
+<script type="module">
+import { $ } from '/commun.js';
+import { creerCaravane } from '/table.js';
+import { creerPaysage } from '/effets.js';
+import { nouvellePartie, nouveauJoueur, lancer, etapeAuto } from '/jeu.js';
+const g = nouvellePartie(); for (let i = 0; i < 4; i++) nouveauJoueur(g, { bot: true }); g.contree = 'plaine'; lancer(g); for (let i = 0; i < 40; i++) etapeAuto(g); g.phase = 'accueil'; creerCaravane($('#fond'))(g); creerPaysage($('#fond')).regarder(g);
+$('#creer').onclick = async () => {
+  $('#creer').disabled = true;
+  try { const r = await fetch('/api/partie', { method: 'POST' }); if (!r.ok) throw 0; location.href = '/ecran?c=' + (await r.json()).code; }
+  catch { $('#err').textContent = "La partie n'a pas pu être créée. Réessaie dans un instant."; $('#creer').disabled = false; }
+};
+$('#f').onsubmit = e => { e.preventDefault(); location.href = '/jouer?c=' + $('#code').value.toUpperCase(); };
+</script>
+</body>
+</html>

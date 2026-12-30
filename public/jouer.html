@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Les Cités Marcheuses · Joueur</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+#app { max-width: 520px; margin: 0 auto; padding: 10px 10px calc(80px + env(safe-area-inset-bottom)); display: grid; gap: 12px; } #app h1 { font-size: 46px; padding-top: 12px; }
+.maisons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } .maisons button { display: grid; justify-items: center; font-size: 14px; padding: 8px 2px; } .maisons .blason { font-size: 24px; } .salon li { display: flex; align-items: center; gap: 10px; padding: 5px 0; } .salon li b { flex: 1; } .salon li button { min-height: 40px; padding: 4px 12px; } .durees { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } .durees small { display: block; font-weight: 400; } .pile { display: grid; gap: 12px; }
+</style>
+</head>
+<body>
+<div id="app"><div id="menu" class="pile"></div><div id="jeu" class="pile" hidden><div class="commande" id="panneau"></div><div id="regles"></div><div class="outils"></div></div></div><div id="msg" role="alert" hidden></div>
+<script type="module">
+import '/eveil.js';
+import * as G from '/jeu.js';
+import { $, esc, codeURL, connecter } from '/commun.js';
+import { BETES } from '/cartes.js';
+import { blason, effet, ico, choixContrees } from '/dessin.js';
+import { son, reglagesSon } from '/son.js';
+import { creerCommande, REGLES } from '/commande.js';
+const code = codeURL(), menu = $('#menu'); if (code.length !== 4) location.replace('/');
+let jeton; try { jeton = localStorage.getItem('jeton'); } catch { /* stockage bloqué */ }
+if (!jeton) { jeton = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''); try { localStorage.setItem('jeton', jeton); } catch { /* idem */ } }
+let g = null, mai = -1, inscrit = false, prises = [], attente;
+const alerte = (t, reste) => { const e = $('#msg'); e.textContent = t; e.hidden = false; clearTimeout(attente); if (!reste) attente = setTimeout(() => e.hidden = true, 2500); };
+const env = connecter(code, {
+  ouvert: () => env({ t: 'rejoindre', jeton }),
+  etat: o => { if (o) $('#msg').hidden = true; else alerte('Connexion perdue, on réessaie…', true); },
+  recu: m => {
+    if (m.t === 'erreur') return alerte(m.m);
+    if (m.t === 'absente') { menu.innerHTML = '<h1>Partie introuvable</h1><p>Vérifie le code sur le grand écran.</p><a href="/">Entrer un autre code</a>'; return; }
+    if (m.t === 'inconnu') { inscrit = true; return inscription(); }
+    prises = m.g.joueurs.map(p => p.mai);
+    if (m.g.moi < 0) { if (inscrit) inscription(); return; }
+    const avant = g; g = m.g; const salon = g.phase === 'salon'; menu.hidden = !salon; $('#jeu').hidden = salon;
+    if (salon) return attendre(); commande.maj(g);
+    const neuf = g.phase === 'jeu' && avant && (g.tour !== avant.tour || g.saison !== avant.saison || g.serie !== avant.serie); if (neuf) { son('revele'); navigator.vibrate?.(50); scrollTo(0, 0); }
+    if (g.etape === 'fouille' && g.fouille[0] === g.moi && avant?.etape !== 'fouille') navigator.vibrate?.([60, 50, 60]);
+  },
+});
+const commande = creerCommande({ panneau: $('#panneau'), envoyer: env });
+reglagesSon(); $('.outils').prepend($('.son'));
+$('#regles').innerHTML = REGLES;
+function inscription() {
+  const nom = $('#nom')?.value || '', focus = document.activeElement?.id === 'nom'; if (mai < 0 || prises.includes(mai)) mai = BETES.findIndex((_, i) => !prises.includes(i));
+  menu.innerHTML = `<h1>Choisis ta bête</h1><input id="nom" maxlength="12" placeholder="Ton prénom" aria-label="Ton prénom" autocomplete="off" value="${esc(nom)}"><div class="maisons">${BETES.map((m, i) => `<button data-i="${i}" class="${i === mai ? 'actif' : ''}" ${prises.includes(i) ? 'disabled' : ''}>${blason(i)}${m.n.replace(/ l[ea'] ?/, ', ').split(', ')[0]}<span>${ico(m.r)}</span></button>`).join('')}</div><div class="panneau"><b>${BETES[mai].n}</b> produit ${ico(BETES[mai].r)}<ol class="etages">${BETES[mai].etages.map(e => `<li>${effet(e[1])}</li>`).join('')}</ol></div><button class="fort" id="ok">Partir en voyage</button><a href="/tuto" target="_blank">Apprendre à jouer (s'ouvre à part)</a>${REGLES}`;
+  if (focus) $('#nom').focus();
+  menu.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { mai = +b.dataset.i; inscription(); });
+  $('#ok').onclick = () => { const n = $('#nom').value.trim(); if (!n) { alerte('Écris ton prénom'); return $('#nom').focus(); } env({ t: 'rejoindre', jeton, nom: n, mai }); };
+}
+function attendre() {
+  menu.innerHTML = `<h1>La caravane se forme</h1><ul class="panneau salon">${g.joueurs.map((p, i) => `<li>${blason(p.mai)}<b>${esc(p.nom)}</b>${p.bot ? `<button data-j="${i}">Retirer</button>` : ''}</li>`).join('')}</ul><button id="bot" ${g.joueurs.length >= 7 ? 'disabled' : ''}>Ajouter un adversaire ordinateur</button><h2>Choisis la contrée</h2>${choixContrees(g.contree)}<button class="fort" id="go" ${g.contree ? '' : 'disabled'}>${g.contree ? 'Commencer la partie' : 'Choisis d\'abord une contrée'}</button><a href="/tuto" target="_blank">Apprendre à jouer (s'ouvre à part)</a>${REGLES}`;
+  menu.querySelectorAll('[data-monde]').forEach(b => b.onclick = () => son('choix') || env({ t: 'contree', v: b.dataset.monde }));
+  $('#bot').onclick = () => env({ t: 'bot' }); $('#go').onclick = () => env({ t: 'lancer' });
+  menu.querySelectorAll('[data-j]').forEach(b => b.onclick = () => env({ t: 'retirer', j: +b.dataset.j })); 
+}
+</script>
+</body>
+</html>
